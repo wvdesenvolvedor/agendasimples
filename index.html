@@ -154,6 +154,8 @@ $("form").onsubmit=function(e){
  var id=$("fId").value;
  var dados={nome:$("fNome").value.trim(),tel:$("fTel").value.trim(),servico:sel.value,valor:parseFloat($("fValor").value)||0,data:$("fData").value,hora:$("fHora").value};
  if(!dados.nome||!dados.data||!dados.hora)return;
+ var conflito=items.filter(function(a){return a.id!==id&&a.status!=="cancelado"&&a.data===dados.data&&a.hora===dados.hora})[0];
+ if(conflito){alert("⚠️ Horário não disponível!\n\nJá existe um agendamento nesse dia às "+dados.hora+" ("+conflito.nome+" — "+conflito.servico+").\n\nEscolha outro horário.");return}
  if(id){items=items.map(function(a){return a.id===id?Object.assign({},a,dados):a})}
  else{dados.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);dados.status="agendado";items.push(dados)}
  save(items);$("dlg").close();render();
