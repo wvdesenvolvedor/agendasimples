@@ -1,13 +1,203 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fbe5ef"><title>Salão da Ju • Agenda</title><style>
-*{box-sizing:border-box}body{margin:0;background:#fff5f9;color:#583449;font:16px system-ui,sans-serif}main{max-width:680px;margin:auto;padding:18px 16px 100px}h1{font-size:26px;margin:0}header p{margin:4px 0 18px;color:#97647e}button,input,select,textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #e9c8d8;min-width:0}button{cursor:pointer;background:white;color:#80465f;font-weight:650;min-height:44px}.primary{background:#a84d78;color:white;border:0}.wide{width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:0}section,article,dialog{background:white;border:1px solid #eed4e1;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 3px 15px #a84d7810}article{padding:13px}h2{font-size:18px;margin:0 0 12px}label{display:grid;gap:5px;font-size:13px;font-weight:650;margin-bottom:12px}input,select,textarea{width:100%;background:white;color:#583449;font-size:16px}small{color:#95657e}dialog{width:min(94vw,520px);max-height:90dvh;overflow:auto;margin:auto}dialog::backdrop{background:#38142666}.item{display:flex;justify-content:space-between;gap:8px;align-items:start}.amount{font-weight:800;white-space:nowrap}.muted{opacity:.6}.error{color:#a41937;white-space:pre-wrap}.ok{color:#27764c}.bottom{position:sticky;bottom:0;background:white;padding:8px 0}.actions button{font-size:13px;padding:8px}.total{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}details summary{cursor:pointer;color:#97647e}#list{overflow-wrap:anywhere} @media(max-width:380px){main{padding:12px 10px 70px}.row>*{flex-basis:44%}}
-</style></head><body><main><header><h1>💅 Salão da Ju</h1><p>Agenda da manicure</p></header><button class="primary wide" id="new">＋ Novo agendamento</button><section><div class="row"><button id="today">Hoje</button><button id="tomorrow">Amanhã</button><button id="all">Todos</button></div><label style="margin-top:12px">Data<input type="date" id="filterDate"></label><input id="search" type="search" placeholder="Pesquisar nome ou telefone" aria-label="Pesquisar cliente"><label style="margin-top:10px">Situação<select id="filterStatus"><option value="">Todas</option><option>Agendado</option><option>Confirmado</option><option>Pago</option><option>Pendente</option><option>Cancelado</option></select></label><div class="total"><small id="count"></small><strong id="total"></strong></div></section><div id="list"></div><details><summary>Backup e armazenamento</summary><div class="row" style="margin-top:12px"><button id="backup">Backup JSON</button><button id="restore">Restaurar</button><button id="htmlCopy">Salvar HTML com dados</button></div><input id="file" type="file" accept=".json,application/json" hidden><p><small id="storage" role="status"></small></p></details></main>
-<dialog id="editor"><form id="form"><h2 id="heading">Novo agendamento</h2><details><summary>🎙️ Preencher por voz ou frase</summary><textarea id="phrase" rows="3" placeholder="Ana Paula, procedimento pé e mão, telefone 12999999999, data amanhã, horário 14:30, duração 90 minutos, valor 60"></textarea><div class="row"><button type="button" id="mic">🎙️ Falar</button><button type="button" id="parse">Preencher</button></div><small>Use também o microfone do teclado.</small></details><label>Cliente<input id="name" required autocomplete="off" list="names"></label><datalist id="names"></datalist><label>Telefone<input id="phone" type="tel" autocomplete="tel"></label><label>Procedimento<input id="service" required list="services"></label><datalist id="services"></datalist><div class="row"><label>Data<input id="date" type="date" required></label><label>Horário<input id="time" type="time" required></label></div><div class="row"><label>Duração (min)<input id="duration" type="number" min="1" max="1440" required value="60"></label><label>Valor (R$)<input id="price" type="number" min="0" step="0.01" required></label></div><label>Situação<select id="status"><option>Agendado</option><option>Confirmado</option><option>Pago</option><option>Pendente</option><option>Cancelado</option></select></label><small id="end"></small><p id="error" class="error" role="alert"></p><div class="row bottom"><button type="button" id="close">Voltar</button><button class="primary" type="submit">Salvar</button></div></form></dialog><script id="embedded" type="application/json">[]</script><script>
-'use strict';const $=id=>document.getElementById(id), key='salaoJuAgendaSimples_v1', norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(), digits=s=>String(s).replace(/\D/g,''), money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), day=(offset=0)=>{let d=new Date();d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}, mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3)), clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');let rows=[], editing=null;try{rows=JSON.parse($('embedded').textContent);let saved=localStorage.getItem(key);if(saved)rows=JSON.parse(saved);$('storage').textContent='Dados carregados do navegador ou do HTML.'}catch(e){$('storage').textContent='Armazenamento indisponível. Use backup.'}if(!Array.isArray(rows))rows=[];
-function save(){try{localStorage.setItem(key,JSON.stringify(rows));$('storage').textContent='Salvo automaticamente neste navegador.'}catch(e){$('storage').textContent='Falha ao salvar no navegador. Baixe um backup!';alert('Não foi possível salvar no navegador. Baixe um backup.')}render()}
-function node(tag,text,cls){let n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}function btn(label,fn){let b=node('button',label);b.onclick=fn;return b}function conflict(r,arr=rows){return r.status!=='Cancelado'&&arr.find(x=>x.id!==r.id&&x.status!=='Cancelado'&&x.date===r.date&&mins(r.time)<mins(x.time)+x.duration&&mins(r.time)+r.duration>mins(x.time))}function valid(r){return r&&typeof r.id==='string'&&typeof r.name==='string'&&r.name.trim()&&typeof r.phone==='string'&&typeof r.service==='string'&&r.service.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)&&Number.isInteger(r.duration)&&r.duration>0&&mins(r.time)+r.duration<=1440&&Number.isFinite(r.price)&&r.price>=0&&['Agendado','Confirmado','Pago','Pendente','Cancelado'].includes(r.status)}
-function render(){let q=norm($('search').value.trim()),d=$('filterDate').value,s=$('filterStatus').value;let list=rows.filter(r=>(!d||r.date===d)&&(!s||r.status===s)&&(!q||norm(r.name).includes(q)||(digits(q)&&digits(r.phone).includes(digits(q))))).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));$('list').replaceChildren();$('count').textContent=list.length+' atendimento(s)';$('total').textContent='Total: '+money(list.filter(r=>r.status!=='Cancelado').reduce((a,r)=>a+r.price,0));if(!list.length)$('list').append(node('p','Nenhum atendimento encontrado.'));for(let r of list){let a=node('article','',r.status==='Cancelado'?'muted':'');let top=node('div','','item'),left=node('div','');left.append(node('strong',r.time+' – '+clock(mins(r.time)+r.duration)),node('div',r.name),node('small',r.date.split('-').reverse().join('/')+' · '+r.service+' · '+r.status));if(r.phone)left.append(node('div',r.phone));top.append(left,node('span',money(r.price),'amount'));let actions=node('div','','row actions');actions.append(btn('Editar',()=>open(r)),btn(r.status==='Cancelado'?'Reativar':'Cancelar',()=>{let n={...r,status:r.status==='Cancelado'?'Agendado':'Cancelado'};if(conflict(n)){alert('Horário ocupado. Edite o agendamento.');return}if(confirm(n.status==='Cancelado'?'Cancelar atendimento?':'Reativar atendimento?')){rows=rows.map(x=>x.id===r.id?n:x);save()}}),btn('Excluir',()=>{if(confirm('Excluir atendimento de '+r.name+'?')){rows=rows.filter(x=>x.id!==r.id);save()}}));a.append(top,actions);$('list').append(a)}for(let [id,field] of [['names','name'],['services','service']]){$(id).replaceChildren();for(let v of new Set(rows.map(r=>r[field]))){let o=document.createElement('option');o.value=v;$(id).append(o)}}}
-function open(r){editing=r?.id||null;$('form').reset();$('heading').textContent=r?'Editar agendamento':'Novo agendamento';$('error').textContent='';$('date').value=$('filterDate').value||day();if(r)for(let k of ['name','phone','service','date','time','duration','price','status'])$(k).value=r[k];$('editor').showModal();preview()}function preview(){let t=$('time').value,d=Number($('duration').value);$('end').textContent=t&&d?'Término previsto: '+clock(mins(t)+d):''}
-$('form').onsubmit=e=>{e.preventDefault();let r={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2)};for(let k of ['name','phone','service','date','time','status'])r[k]=$(k).value.trim();r.duration=Number($('duration').value);r.price=Number($('price').value);if(!valid(r)){$('error').textContent='Confira os campos. O atendimento deve terminar no mesmo dia.';return}let c=conflict(r);if(c){$('error').textContent='Horário ocupado: '+c.name+' das '+c.time+' às '+clock(mins(c.time)+c.duration)+'. Escolha outro horário.';return}rows=rows.filter(x=>x.id!==r.id).concat(r);$('filterDate').value=r.date;$('search').value='';$('filterStatus').value='';save();$('editor').close()};$('new').onclick=()=>open();$('close').onclick=()=>$('editor').close();$('today').onclick=()=>{$('filterDate').value=day();render()};$('tomorrow').onclick=()=>{$('filterDate').value=day(1);render()};$('all').onclick=()=>{$('filterDate').value='';render()};for(let k of ['filterDate','search','filterStatus'])$(k).oninput=render;for(let k of ['time','duration'])$(k).oninput=preview;$('name').onchange=()=>{let r=rows.slice().reverse().find(r=>norm(r.name)===norm($('name').value));if(r&&!$('phone').value)$('phone').value=r.phone};
-function download(content,name,type){let u=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}$('backup').onclick=()=>download(JSON.stringify(rows,null,2),'agenda-ju-backup.json','application/json');$('restore').onclick=()=>$('file').click();$('file').onchange=async()=>{try{let a=JSON.parse(await $('file').files[0].text());if(!Array.isArray(a)||!a.every(valid)||new Set(a.map(r=>r.id)).size!==a.length||a.some(r=>conflict(r,a)))throw Error();if(confirm('Substituir agenda atual pelo backup?')){rows=a;save()}}catch(e){alert('Backup incompatível ou com conflitos. Nada foi alterado.')} $('file').value=''};$('htmlCopy').onclick=()=>{let doc=document.documentElement.cloneNode(true);doc.querySelector('#embedded').textContent=JSON.stringify(rows).replace(/</g,'\\u003c');doc.querySelector('#list').replaceChildren();doc.querySelector('#editor').removeAttribute('open');download('<!doctype html>'+doc.outerHTML,'SALAO_DA_JU_AGENDA_DADOS.html','text/html')};
-function parse(){let raw=$('phrase').value.trim(), re=/\b(nome da cliente|cliente|nome|procedimento|serviço|telefone|celular|data|horário|hora|tempo de atendimento|duração|tempo|valor|preço)\b\s*[:=]?\s*/gi, m=[...raw.matchAll(re)];if(!m.length){$('error').textContent='Use os nomes dos campos na frase.';return}let first=raw.slice(0,m[0].index).replace(/[ ,;]+$/,'');if(first)$('name').value=first;for(let i=0;i<m.length;i++){let k=norm(m[i][1]),v=raw.slice(m[i].index+m[i][0].length,m[i+1]?.index??raw.length).replace(/^[ ,;]+|[ ,;.]+$/g,'');if(['nome da cliente','cliente','nome'].includes(k))$('name').value=v;else if(['procedimento','servico'].includes(k))$('service').value=v;else if(['telefone','celular'].includes(k))$('phone').value=digits(v);else if(k==='data'){let n=norm(v),p=v.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{4}))?$/);if(n==='hoje')$('date').value=day();else if(n==='amanha')$('date').value=day(1);else if(p)$('date').value=(p[3]||day().slice(0,4))+'-'+p[2].padStart(2,'0')+'-'+p[1].padStart(2,'0');else if(/^\d{4}-\d{2}-\d{2}$/.test(v))$('date').value=v;else $('date').value=''}else if(['horario','hora'].includes(k)){let p=v.match(/^(\d{1,2})(?:[:h]\s*(\d{1,2}))?\s*(?:horas?)?$/i);$('time').value=p?p[1].padStart(2,'0')+':'+(p[2]||'00').padStart(2,'0'):''}else if(['valor','preco'].includes(k)){let p=v.match(/\d+(?:[,.]\d{1,2})?/);$('price').value=p?p[0].replace(',','.'):''}else{let n=norm(v),p=n.match(/(\d+|uma|um|duas|dois)\s*horas?/),x=n.match(/(\d+)\s*min/);$('duration').value=p?((Number(p[1])||(['duas','dois'].includes(p[1])?2:1))*60+(n.includes('meia')?30:x?Number(x[1]):0)):x?Number(x[1]):/^\d+$/.test(n)?Number(n):''}}$('name').onchange();preview();$('error').textContent='Confira os dados preenchidos antes de salvar.'} $('parse').onclick=parse;$('mic').onclick=()=>{let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('phrase').focus();$('error').textContent='Use o microfone do teclado e toque em Preencher.';return}try{let r=new R();r.lang='pt-BR';r.onresult=e=>{$('phrase').value=e.results[0][0].transcript;parse()};r.onerror=()=>{$('error').textContent='Microfone indisponível. Use o ditado do teclado.'};r.start()}catch(e){$('error').textContent='Use o ditado do teclado.'}};$('filterDate').value=day();render();
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agenda Salão da Ju</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,Roboto,Arial,sans-serif;background:#fff5f8;color:#3a1024;padding-bottom:96px}
+header{background:linear-gradient(135deg,#e91e63,#ad1457);color:#fff;padding:18px 16px 14px}
+header h1{margin:0;font-size:22px}
+.total{font-size:15px;opacity:.95;margin-top:4px}
+.total b{font-size:20px}
+nav{display:flex;gap:8px;padding:12px 16px 4px}
+nav button{flex:1;padding:12px;border:2px solid #f48fb1;background:#fff;border-radius:12px;font-size:16px;font-weight:600;color:#ad1457}
+nav button.on{background:#e91e63;color:#fff;border-color:#e91e63}
+.search{padding:10px 16px}
+.search input{width:100%;padding:13px;border:1.5px solid #f8bbd0;border-radius:12px;font-size:16px}
+main{padding:4px 16px}
+.day{font-weight:700;color:#ad1457;margin:16px 2px 8px;font-size:16px}
+.card{background:#fff;border:1px solid #fce4ec;border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:0 1px 4px rgba(173,20,87,.08)}
+.card.done{opacity:.65}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hora{font-size:20px;font-weight:800;color:#c2185b}
+.valor{font-weight:700}
+.nome{font-size:18px;font-weight:700;margin-top:2px}
+.serv{color:#6d4c5a}
+.badge{background:#e8f5e9;color:#2e7d32;border-radius:20px;padding:2px 10px;font-size:13px;font-weight:700}
+.badge.canc{background:#ffebee;color:#c62828}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.actions button,.actions a{flex:1;min-width:100px;text-align:center;padding:12px 6px;border-radius:10px;border:1.5px solid #f48fb1;background:#fff;color:#ad1457;font-size:15px;font-weight:700;text-decoration:none}
+.actions .wa{background:#25d366;border-color:#25d366;color:#fff}
+.actions .pay{background:#e91e63;border-color:#e91e63;color:#fff}
+.actions .del{flex:0 0 52px;min-width:52px;color:#c62828;border-color:#ef9a9a}
+.empty{text-align:center;color:#8e6a78;padding:36px 10px;font-size:16px}
+#fab{position:fixed;left:16px;right:16px;bottom:16px;padding:17px;border:0;border-radius:16px;background:#e91e63;color:#fff;font-size:18px;font-weight:800;box-shadow:0 4px 14px rgba(173,20,87,.4)}
+.backup{display:flex;gap:8px;padding:14px 16px 4px}
+.backup button{flex:1;padding:10px;border:1px dashed #f48fb1;background:transparent;border-radius:10px;color:#ad1457;font-size:14px;font-weight:600}
+dialog{border:0;border-radius:18px;padding:20px;width:calc(100% - 32px);max-width:460px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 14px;color:#ad1457}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select{width:100%;padding:13px;border:1.5px solid #f8bbd0;border-radius:10px;font-size:16px;background:#fff}
+.two{display:flex;gap:10px}.two>div{flex:1}
+.dbtns{display:flex;gap:10px;margin-top:20px}
+.dbtns button{flex:1;padding:15px;border-radius:12px;font-size:16px;font-weight:800;border:2px solid #f48fb1;background:#fff;color:#ad1457}
+.dbtns .save{background:#e91e63;color:#fff;border-color:#e91e63}
+textarea{width:100%;height:140px;font-size:12px}
+</style><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agenda Salão da Ju">
+<meta name="theme-color" content="#e91e63">
+</head><body>
+<header><h1>💅 Agenda Salão da Ju</h1><div class="total">Total de hoje (pago): <b id="totalDia">R$ 0,00</b></div></header>
+<nav>
+<button data-tab="hoje" class="on">Hoje</button>
+<button data-tab="semana">Semana</button>
+<button data-tab="todos">Todos</button>
+</nav>
+<div class="search"><input id="busca" type="search" placeholder="Buscar nome ou telefone"></div>
+<main id="lista"></main>
+<div class="backup">
+<button id="btnExport">⬇ Exportar backup</button>
+<button id="btnImport">⬆ Importar backup</button>
+<input id="fileImport" type="file" accept=".json,application/json" hidden>
+</div>
+<button id="fab">+ Novo agendamento</button>
+
+<dialog id="dlg"><form method="dialog" id="form">
+<h2 id="dlgTitulo">Novo agendamento</h2>
+<input type="hidden" id="fId">
+<label>Nome da cliente</label><input id="fNome" required autocomplete="off">
+<label>Telefone / WhatsApp</label><input id="fTel" type="tel" inputmode="tel" placeholder="(12) 99999-9999">
+<label>Serviço</label><select id="fServ"></select>
+<div class="two"><div><label>Valor (R$)</label><input id="fValor" type="number" step="0.01" min="0" inputmode="decimal"></div>
+<div><label>Data</label><input id="fData" type="date" required></div></div>
+<label>Hora</label><input id="fHora" type="time" required>
+<div class="dbtns"><button type="button" id="btnCancel">Voltar</button><button type="submit" class="save">Salvar</button></div>
+</form></dialog>
+
+<dialog id="dlgBackup"><h2>Backup</h2><p id="bkMsg"></p><textarea id="bkText" readonly></textarea>
+<div class="dbtns"><button id="bkClose">Fechar</button></div></dialog>
+
+<script>
+var SERVICOS=[["Mão",35],["Pé",40],["Pé e Mão",65],["Esmaltação em Gel",80],["Blindagem",80],["Manutenção Alongamento",90],["Banho em Gel",100],["Banho de Gel + Esmaltação",130],["Alongamento Soft Gel",140],["Esmaltação Gel Pé e Mão",140],["Alongamento Molde",160]];
+var KEY="agenda-salao-da-ju-v1";
+var tab="hoje";
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}}
+function save(a){localStorage.setItem(KEY,JSON.stringify(a))}
+var items=load();
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmt(v){return "R$ "+Number(v||0).toFixed(2).replace(".",",")}
+function hojeISO(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function dataBR(iso){var p=iso.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
+function diaSemana(iso){var d=new Date(iso+"T12:00:00");return ["domingo","segunda","terça","quarta","quinta","sexta","sábado"][d.getDay()]}
+var sel=$("fServ");
+SERVICOS.forEach(function(s){var o=document.createElement("option");o.value=s[0];o.textContent=s[0]+" — "+fmt(s[1]);o.dataset.preco=s[1];sel.appendChild(o)});
+sel.onchange=function(){$("fValor").value=sel.options[sel.selectedIndex].dataset.preco};
+
+function waLink(a){
+ var tel=String(a.tel||"").replace(/\D/g,"");
+ if(tel.length<=11)tel="55"+tel;
+ var msg="Olá, "+a.nome+"! 💅 Confirmando seu horário no Salão da Ju: "+a.servico+" no dia "+dataBR(a.data)+" ("+diaSemana(a.data)+") às "+a.hora+". Valor: "+fmt(a.valor)+". Endereço: Galeria 14 Bis, Av. Santos Dumont, 72, Jardim Paulista, São José dos Campos. Te esperamos! 💖";
+ return "https://wa.me/"+tel+"?text="+encodeURIComponent(msg);
+}
+function card(a){
+ var badge=a.status==="pago"?'<span class="badge">Pago ✓</span>':a.status==="cancelado"?'<span class="badge canc">Cancelado</span>':"";
+ var wa=a.tel?'<a class="wa" href="'+waLink(a)+'" target="_blank">WhatsApp</a>':"";
+ var pay=a.status!=="pago"&&a.status!=="cancelado"?'<button class="pay" data-act="pay" data-id="'+a.id+'">Concluir e pagou</button>':"";
+ var canc=a.status!=="cancelado"?'<button data-act="cancel" data-id="'+a.id+'">Cancelar</button>':"";
+ return '<div class="card'+(a.status!=="agendado"?" done":"")+'"><div class="row"><span class="hora">'+esc(a.hora)+'</span>'+badge+'<span class="valor">'+fmt(a.valor)+'</span></div>'
+ +'<div class="nome">'+esc(a.nome)+'</div><div class="serv">'+esc(a.servico)+(a.tel?" · "+esc(a.tel):"")+'</div>'
+ +'<div class="actions">'+wa+pay+'<button data-act="edit" data-id="'+a.id+'">Editar</button>'+canc+'<button class="del" data-act="del" data-id="'+a.id+'">🗑</button></div></div>';
+}
+function render(){
+ var hoje=hojeISO();
+ var total=items.filter(function(a){return a.data===hoje&&a.status==="pago"}).reduce(function(s,a){return s+Number(a.valor||0)},0);
+ $("totalDia").textContent=fmt(total);
+ var q=$("busca").value.trim().toLowerCase(), qd=q.replace(/\D/g,"");
+ var list=items.slice().sort(function(x,y){return (x.data+x.hora).localeCompare(y.data+y.hora)});
+ if(q)list=list.filter(function(a){return a.nome.toLowerCase().indexOf(q)>=0||(qd&&String(a.tel||"").replace(/\D/g,"").indexOf(qd)>=0)});
+ var html="";
+ if(tab==="hoje"&&!q){
+   var l=list.filter(function(a){return a.data===hoje});
+   html=l.length?l.map(card).join(""):'<div class="empty">Nenhum agendamento para hoje.<br>Toque em “+ Novo agendamento”.</div>';
+ }else if(tab==="semana"&&!q){
+   for(var i=0;i<7;i++){var d=new Date();d.setDate(d.getDate()+i);var iso=hojeISO(d);
+     var l2=list.filter(function(a){return a.data===iso});
+     html+='<div class="day">'+(i===0?"Hoje":i===1?"Amanhã":diaSemana(iso))+" · "+dataBR(iso)+" ("+l2.length+" cliente"+(l2.length===1?"":"s")+")</div>";
+     html+=l2.length?l2.map(card).join(""):'<div class="empty" style="padding:8px">Livre</div>';
+   }
+ }else{
+   var last="";
+   list.forEach(function(a){if(a.data!==last){last=a.data;html+='<div class="day">'+diaSemana(a.data)+" · "+dataBR(a.data)+"</div>"}html+=card(a)});
+   if(!list.length)html='<div class="empty">Nenhum agendamento encontrado.</div>';
+ }
+ $("lista").innerHTML=html;
+}
+document.querySelectorAll("nav button").forEach(function(b){b.onclick=function(){
+ document.querySelectorAll("nav button").forEach(function(x){x.classList.remove("on")});b.classList.add("on");tab=b.dataset.tab;render();
+}});
+$("busca").oninput=render;
+
+function openForm(a){
+ $("dlgTitulo").textContent=a?"Editar agendamento":"Novo agendamento";
+ $("fId").value=a?a.id:"";$("fNome").value=a?a.nome:"";$("fTel").value=a?a.tel||"":"";
+ sel.value=a?a.servico:SERVICOS[2][0];if(sel.selectedIndex<0)sel.selectedIndex=2;
+ $("fValor").value=a?a.valor:sel.options[sel.selectedIndex].dataset.preco;
+ $("fData").value=a?a.data:hojeISO();$("fHora").value=a?a.hora:"09:00";
+ $("dlg").showModal();
+}
+$("fab").onclick=function(){openForm(null)};
+$("btnCancel").onclick=function(){$("dlg").close()};
+$("form").onsubmit=function(e){
+ e.preventDefault();
+ var id=$("fId").value;
+ var dados={nome:$("fNome").value.trim(),tel:$("fTel").value.trim(),servico:sel.value,valor:parseFloat($("fValor").value)||0,data:$("fData").value,hora:$("fHora").value};
+ if(!dados.nome||!dados.data||!dados.hora)return;
+ if(id){items=items.map(function(a){return a.id===id?Object.assign({},a,dados):a})}
+ else{dados.id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);dados.status="agendado";items.push(dados)}
+ save(items);$("dlg").close();render();
+};
+$("lista").onclick=function(e){
+ var b=e.target.closest("[data-act]");if(!b)return;
+ var id=b.dataset.id,act=b.dataset.act;
+ var a=items.filter(function(x){return x.id===id})[0];if(!a)return;
+ if(act==="edit")openForm(a);
+ else if(act==="pay"){a.status="pago";save(items);render()}
+ else if(act==="cancel"){if(confirm("Cancelar o horário de "+a.nome+"?")){a.status="cancelado";save(items);render()}}
+ else if(act==="del"){if(confirm("Excluir de vez o agendamento de "+a.nome+"?")){items=items.filter(function(x){return x.id!==id});save(items);render()}}
+};
+// Backup
+$("btnExport").onclick=function(){
+ var json=JSON.stringify({app:"agenda-salao-da-ju",versao:1,exportadoEm:new Date().toISOString(),agendamentos:items},null,2);
+ var nome="backup-agenda-salao-da-ju-"+hojeISO()+".json";
+ if(window.AndroidBackup&&AndroidBackup.saveBackup){AndroidBackup.saveBackup(json,nome);return}
+ try{
+   var file=new File([json],nome,{type:"application/json"});
+   if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:"Backup Agenda Salão da Ju"});return}
+ }catch(err){}
+ try{
+   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));a.download=nome;
+   document.body.appendChild(a);a.click();a.remove();return;
+ }catch(err){}
+ $("bkMsg").textContent="Copie o texto abaixo e guarde num lugar seguro:";
+ $("bkText").value=json;$("dlgBackup").showModal();
+};
+$("bkClose").onclick=function(){$("dlgBackup").close()};
+$("btnImport").onclick=function(){$("fileImport").click()};
+$("fileImport").onchange=function(){
+ var f=this.files[0];if(!f)return;
+ var r=new FileReader();
+ r.onload=function(){
+   try{
+     var data=JSON.parse(r.result);
+     var arr=Array.isArray(data)?data:data.agendamentos;
+     if(!Array.isArray(arr))throw new Error("formato");
+     if(!confirm("Importar "+arr.length+" agendamento(s)? Isso substitui os dados atuais do app."))return;
+     items=arr;save(items);render();alert("Backup importado com sucesso! ✅");
+   }catch(err){alert("Não consegui ler esse arquivo. Confira se é o backup da agenda.")}
+ };
+ r.readAsText(f);this.value="";
+};
+render();
 </script></body></html>
