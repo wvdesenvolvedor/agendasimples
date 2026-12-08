@@ -43,17 +43,8 @@ input,select{width:100%;padding:13px;border:1.5px solid #f8bbd0;border-radius:10
 .dbtns button{flex:1;padding:15px;border-radius:12px;font-size:16px;font-weight:800;border:2px solid #f48fb1;background:#fff;color:#ad1457}
 .dbtns .save{background:#e91e63;color:#fff;border-color:#e91e63}
 textarea{width:100%;height:140px;font-size:12px}
-.modos{display:flex;gap:8px;padding:12px 16px 0}
-.modos button{flex:1;padding:13px;border:2px solid #e91e63;background:#fff;border-radius:12px;font-size:16px;font-weight:800;color:#ad1457}
-.modos button.on{background:#ad1457;color:#fff}
-#gestao{padding:4px 16px;display:none}
-#gestao h2{color:#ad1457;font-size:18px;margin:20px 2px 8px}
-.resumo{background:#fff;border:1px solid #fce4ec;border-radius:14px;padding:14px;margin-bottom:10px;font-size:16px}
-.resumo b{color:#c2185b}
-
 </style></head><body>
 <header><h1>💅 Agenda Salão da Ju</h1><div class="lucros"><div class="lucro"><span>Lucro hoje</span><b id="totalDia">R$ 0,00</b></div><div class="lucro"><span>Lucro da semana</span><b id="totalSemana">R$ 0,00</b></div><div class="lucro"><span>Lucro do mês</span><b id="totalMes">R$ 0,00</b></div></div></header>
-<div class="modos"><button id="modoAgenda" class="on">📅 Agenda</button><button id="modoGestao">📊 Gestão</button></div>
 <nav>
 <button data-tab="hoje" class="on">Hoje</button>
 <button data-tab="semana">Semana</button>
@@ -61,17 +52,6 @@ textarea{width:100%;height:140px;font-size:12px}
 </nav>
 <div class="search"><input id="busca" type="search" placeholder="Buscar nome ou telefone"></div>
 <main id="lista"></main>
-<section id="gestao">
-<h2>⏰ Lembretes de amanhã</h2><div id="gLembretes"></div>
-<h2>🔁 Retorno de manutenção</h2><div id="gRetornos"></div>
-<h2>💸 Despesas do mês</h2>
-<div class="resumo" id="gResumo"></div>
-<div class="card"><label>Descrição da despesa</label><input id="dDesc" placeholder="Ex.: material, aluguel, produtos">
-<div class="two"><div><label>Valor (R$)</label><input id="dValor" type="number" step="0.01" min="0" inputmode="decimal"></div>
-<div><label>Data</label><input id="dData" type="date"></div></div>
-<div class="actions"><button class="pay" id="dAdd">Adicionar despesa</button></div></div>
-<div id="gDespesas"></div>
-</section>
 <div class="backup">
 <button id="btnExport">⬇ Exportar backup</button>
 <button id="btnImport">⬆ Importar backup</button>
@@ -193,7 +173,7 @@ $("lista").onclick=function(e){
 };
 // Backup
 $("btnExport").onclick=function(){
- var json=JSON.stringify({app:"agenda-salao-da-ju",versao:1,exportadoEm:new Date().toISOString(),agendamentos:items,despesas:despesas},null,2);
+ var json=JSON.stringify({app:"agenda-salao-da-ju",versao:1,exportadoEm:new Date().toISOString(),agendamentos:items},null,2);
  var nome="backup-agenda-salao-da-ju-"+hojeISO()+".json";
  if(window.AndroidBackup&&AndroidBackup.saveBackup){AndroidBackup.saveBackup(json,nome);return}
  try{
@@ -218,77 +198,10 @@ $("fileImport").onchange=function(){
      var arr=Array.isArray(data)?data:data.agendamentos;
      if(!Array.isArray(arr))throw new Error("formato");
      if(!confirm("Importar "+arr.length+" agendamento(s)? Isso substitui os dados atuais do app."))return;
-     items=arr;save(items);if(Array.isArray(data.despesas)){despesas=data.despesas;saveDespesas()}render();alert("Backup importado com sucesso! ✅");
+     items=arr;save(items);render();alert("Backup importado com sucesso! ✅");
    }catch(err){alert("Não consegui ler esse arquivo. Confira se é o backup da agenda.")}
  };
  r.readAsText(f);this.value="";
 };
 render();
-
-// ===== Gestão (aba separada) =====
-var DKEY="agenda-salao-da-ju-despesas-v1";
-function loadDespesas(){try{return JSON.parse(localStorage.getItem(DKEY))||[]}catch(e){return[]}}
-var despesas=loadDespesas();
-function saveDespesas(){localStorage.setItem(DKEY,JSON.stringify(despesas))}
-function setModo(g){
- $("modoAgenda").classList.toggle("on",!g);$("modoGestao").classList.toggle("on",g);
- document.querySelector("nav").style.display=g?"none":"flex";
- document.querySelector(".search").style.display=g?"none":"block";
- $("lista").style.display=g?"none":"block";
- $("fab").style.display=g?"none":"block";
- $("gestao").style.display=g?"block":"none";
- if(g)renderGestao();
-}
-$("modoAgenda").onclick=function(){setModo(false)};
-$("modoGestao").onclick=function(){setModo(true)};
-function waMsg(tel,msg){var t=String(tel||"").replace(/\D/g,"");if(t.length<=11)t="55"+t;return "https://wa.me/"+t+"?text="+encodeURIComponent(msg)}
-function renderGestao(){
- var amanha=new Date();amanha.setDate(amanha.getDate()+1);var amISO=hojeISO(amanha);
- var lem=items.filter(function(a){return a.data===amISO&&a.status!=="cancelado"}).sort(function(x,y){return x.hora.localeCompare(y.hora)});
- $("gLembretes").innerHTML=lem.length?lem.map(function(a){
-  var msg="Olá, "+a.nome+"! 💅 Passando para lembrar do seu horário amanhã ("+dataBR(a.data)+") às "+a.hora+" no Salão da Ju: "+a.servico+". Endereço: Galeria 14 Bis, Av. Santos Dumont, 72, Jardim Paulista. Qualquer imprevisto, me avisa por aqui. Te espero! 💖";
-  return '<div class="card"><div class="row"><span class="hora">'+esc(a.hora)+'</span><span class="valor">'+fmt(a.valor)+'</span></div><div class="nome">'+esc(a.nome)+'</div><div class="serv">'+esc(a.servico)+'</div>'+(a.tel?'<div class="actions"><a class="wa" href="'+waMsg(a.tel,msg)+'" target="_blank">Enviar lembrete</a></div>':"")+'</div>';
- }).join(""):'<div class="empty">Nenhum agendamento para amanhã.</div>';
- var porCliente={};
- items.filter(function(a){return a.status==="pago"&&/alongamento|manuten|banho/i.test(a.servico)}).forEach(function(a){
-  var k=(a.nome+"|"+(a.tel||"")).toLowerCase();
-  if(!porCliente[k]||a.data>porCliente[k].data)porCliente[k]=a;
- });
- var rets=Object.keys(porCliente).map(function(k){return porCliente[k]}).sort(function(x,y){return x.data.localeCompare(y.data)});
- $("gRetornos").innerHTML=rets.length?rets.map(function(a){
-  var d=new Date(a.data+"T12:00:00");d.setDate(d.getDate()+20);var sug=hojeISO(d);
-  var msg="Olá, "+a.nome+"! 💅 Já está na hora da manutenção das suas unhas. Que tal agendar para "+dataBR(sug)+" ("+diaSemana(sug)+")? Me fala o melhor horário que eu reservo para você. 💖";
-  return '<div class="card"><div class="nome">'+esc(a.nome)+'</div><div class="serv">Último: '+esc(a.servico)+" em "+dataBR(a.data)+"<br>Retorno sugerido: <b>"+dataBR(sug)+" ("+diaSemana(sug)+")</b></div>"
-  +'<div class="actions">'+(a.tel?'<a class="wa" href="'+waMsg(a.tel,msg)+'" target="_blank">Chamar no WhatsApp</a>':"")
-  +'<button data-retorno="'+a.id+'" data-data="'+sug+'">Agendar retorno</button></div></div>';
- }).join(""):'<div class="empty">Nenhuma cliente de alongamento/manutenção concluída ainda.</div>';
- var mes=hojeISO().slice(0,7);
- var totDesp=despesas.filter(function(d){return d.data.slice(0,7)===mes}).reduce(function(s,d){return s+Number(d.valor||0)},0);
- var totPago=items.filter(function(a){return a.status==="pago"&&a.data.slice(0,7)===mes}).reduce(function(s,a){return s+Number(a.valor||0)},0);
- $("gResumo").innerHTML="Entradas do mês: <b>"+fmt(totPago)+"</b><br>Despesas do mês: <b>"+fmt(totDesp)+"</b><br>Lucro líquido do mês: <b>"+fmt(totPago-totDesp)+"</b>";
- if(!$("dData").value)$("dData").value=hojeISO();
- var lista=despesas.filter(function(d){return d.data.slice(0,7)===mes}).sort(function(x,y){return y.data.localeCompare(x.data)});
- $("gDespesas").innerHTML=lista.length?lista.map(function(d){
-  return '<div class="card"><div class="row"><span class="nome">'+esc(d.desc)+'</span><span class="valor">'+fmt(d.valor)+'</span></div><div class="serv">'+dataBR(d.data)+'</div><div class="actions"><button class="del" data-desp="'+d.id+'">🗑 Excluir</button></div></div>';
- }).join(""):'<div class="empty">Nenhuma despesa lançada neste mês.</div>';
-}
-$("gRetornos").onclick=function(e){
- var b=e.target.closest("[data-retorno]");if(!b)return;
- var a=items.filter(function(x){return x.id===b.dataset.retorno})[0];if(!a)return;
- openForm(null);
- $("fNome").value=a.nome;$("fTel").value=a.tel||"";
- sel.value="Manutenção Alongamento";if(sel.selectedIndex<0)sel.selectedIndex=2;
- $("fValor").value=sel.options[sel.selectedIndex].dataset.preco;
- $("fData").value=b.dataset.data;
-};
-$("dAdd").onclick=function(){
- var desc=$("dDesc").value.trim(),valor=parseFloat($("dValor").value)||0,data=$("dData").value||hojeISO();
- if(!desc||valor<=0){alert("Preencha a descrição e o valor da despesa.");return}
- despesas.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),desc:desc,valor:valor,data:data});
- saveDespesas();$("dDesc").value="";$("dValor").value="";renderGestao();
-};
-$("gDespesas").onclick=function(e){
- var b=e.target.closest("[data-desp]");if(!b)return;
- if(confirm("Excluir esta despesa?")){despesas=despesas.filter(function(d){return d.id!==b.dataset.desp});saveDespesas();renderGestao()}
-};
 </script></body></html>
