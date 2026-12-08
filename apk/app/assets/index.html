@@ -7,8 +7,7 @@
 body{margin:0;font-family:system-ui,Roboto,Arial,sans-serif;background:#fff5f8;color:#3a1024;padding-bottom:96px}
 header{background:linear-gradient(135deg,#e91e63,#ad1457);color:#fff;padding:18px 16px 14px}
 header h1{margin:0;font-size:22px}
-.total{font-size:15px;opacity:.95;margin-top:4px}
-.total b{font-size:20px}
+.lucros{display:flex;gap:8px;margin-top:12px}.lucro{flex:1;background:rgba(255,255,255,.18);border-radius:12px;padding:10px 6px;text-align:center}.lucro span{display:block;font-size:12px;opacity:.9}.lucro b{font-size:17px}
 nav{display:flex;gap:8px;padding:12px 16px 4px}
 nav button{flex:1;padding:12px;border:2px solid #f48fb1;background:#fff;border-radius:12px;font-size:16px;font-weight:600;color:#ad1457}
 nav button.on{background:#e91e63;color:#fff;border-color:#e91e63}
@@ -45,7 +44,7 @@ input,select{width:100%;padding:13px;border:1.5px solid #f8bbd0;border-radius:10
 .dbtns .save{background:#e91e63;color:#fff;border-color:#e91e63}
 textarea{width:100%;height:140px;font-size:12px}
 </style></head><body>
-<header><h1>💅 Agenda Salão da Ju</h1><div class="total">Total de hoje (pago): <b id="totalDia">R$ 0,00</b></div></header>
+<header><h1>💅 Agenda Salão da Ju</h1><div class="lucros"><div class="lucro"><span>Lucro hoje</span><b id="totalDia">R$ 0,00</b></div><div class="lucro"><span>Lucro da semana</span><b id="totalSemana">R$ 0,00</b></div><div class="lucro"><span>Lucro do mês</span><b id="totalMes">R$ 0,00</b></div></div></header>
 <nav>
 <button data-tab="hoje" class="on">Hoje</button>
 <button data-tab="semana">Semana</button>
@@ -109,8 +108,14 @@ function card(a){
 }
 function render(){
  var hoje=hojeISO();
- var total=items.filter(function(a){return a.data===hoje&&a.status==="pago"}).reduce(function(s,a){return s+Number(a.valor||0)},0);
- $("totalDia").textContent=fmt(total);
+ var pagos=items.filter(function(a){return a.status==="pago"});
+ function soma(f){return pagos.filter(f).reduce(function(s,a){return s+Number(a.valor||0)},0)}
+ var seg=new Date();seg.setDate(seg.getDate()-((seg.getDay()+6)%7));
+ var dom=new Date(seg);dom.setDate(dom.getDate()+6);
+ var iniSem=hojeISO(seg),fimSem=hojeISO(dom),mesAtual=hoje.slice(0,7);
+ $("totalDia").textContent=fmt(soma(function(a){return a.data===hoje}));
+ $("totalSemana").textContent=fmt(soma(function(a){return a.data>=iniSem&&a.data<=fimSem}));
+ $("totalMes").textContent=fmt(soma(function(a){return a.data.slice(0,7)===mesAtual}));
  var q=$("busca").value.trim().toLowerCase(), qd=q.replace(/\D/g,"");
  var list=items.slice().sort(function(x,y){return (x.data+x.hora).localeCompare(y.data+y.hora)});
  if(q)list=list.filter(function(a){return a.nome.toLowerCase().indexOf(q)>=0||(qd&&String(a.tel||"").replace(/\D/g,"").indexOf(qd)>=0)});
